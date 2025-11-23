@@ -1,0 +1,155 @@
+// ==UserScript==
+// @name         API Overlay Fetcher
+// @match        https://*/*
+// @grant        none
+// @version      1.0
+// @description  Periodically fetch API data and overlay it on the page.
+// ==/UserScript==
+
+(function () {
+  'use strict';
+
+  /***************************************************************************
+   * ----------------------------- CONFIGURATION ----------------------------- *
+   ***************************************************************************/
+
+  const enableApiOverlay = true;
+  const apiUrl = 'https://api.example.com/data';
+  const fetchIntervalMs = 5000;
+  const overlayPosition = 'bottom-right'; // bottom-right, bottom-left, top-right, top-left
+
+  /***************************************************************************
+   * ------------------------ GLOBAL STATE & ELEMENTS ------------------------ *
+   ***************************************************************************/
+
+  let overlayEl = null;
+  let collapsed = false;
+  let lastSuccessTime = null;
+  let dragOffsetX = 0;
+  let dragOffsetY = 0;
+  let dragging = false;
+
+  /***************************************************************************
+   * ----------------------------- UTIL FUNCTIONS ---------------------------- *
+   ***************************************************************************/
+
+  const log = (msg) => console.log('[API Overlay]', msg);
+
+  const formatTime = (date) =>
+    date ? new Date(date).toLocaleString() : 'N/A';
+
+  const createOverlay = () => {
+    overlayEl = document.createElement('div');
+    overlayEl.style.position = 'fixed';
+    overlayEl.style.zIndex = '999999';
+    overlayEl.style.padding = '10px';
+    overlayEl.style.borderRadius = '8px';
+    overlayEl.style.background = 'rgba(0,0,0,0.75)';
+    overlayEl.style.color = 'white';
+    overlayEl.style.fontFamily = 'monospace';
+    overlayEl.style.fontSize = '12px';
+    overlayEl.style.minWidth = '180px';
+    overlayEl.style.cursor = 'move';
+    overlayEl.style.userSelect = 'none';
+
+    // Position
+    if (overlayPosition.includes('bottom')) overlayEl.style.bottom = '12px';
+    if (overlayPosition.includes('top')) overlayEl.style.top = '12px';
+    if (overlayPosition.includes('right')) overlayEl.style.right = '12px';
+    if (overlayPosition.includes('left')) overlayEl.style.left = '12px';
+
+    overlayEl.innerHTML = `
+      <div id="apiOverlayHeader" style="margin-bottom:6px;">
+        <span style="font-weight:bold;">API Overlay</span>
+        <button id="apiOverlayRefresh" style="margin-left:8px;font-size:10px;">Refresh</button>
+        <button id="apiOverlayToggle" style="margin-left:4px;font-size:10px;">-</button>
+      </div>
+      <div id="apiOverlayContent">Loading...</div>
+      <div id="apiOverlayFooter" style="margin-top:6px;font-size:10px;">Last success: N/A</div>
+    `;
+
+    document.body.appendChild(overlayEl);
+
+    // Dragging
+    overlayEl.addEventListener('mousedown', (e) => {
+      if (e.target.tagName.toLowerCase() === 'button') return;
+      dragging = true;
+      dragOffsetX = e.clientX - overlayEl.offsetLeft;
+      dragOffsetY = e.clientY - overlayEl.offsetTop;
+    });
+
+    document.addEventListener('mousemove', (e) => {
+      if (!dragging) return;
+      overlayEl.style.left = `${e.clientX - dragOffsetX}px`;
+      overlayEl.style.top = `${e.clientY - dragOffsetY}px`;
+      overlayEl.style.bottom = '';
+      overlayEl.style.right = '';
+    });
+
+    document.addEventListener('mouseup', () => {
+      dragging = false;
+    });
+
+    // Button actions
+    document.getElementById('apiOverlayRefresh').addEventListener('click', fetchData);
+    document.getElementById('apiOverlayToggle').addEventListener('click', () => {
+      collapsed = !collapsed;
+      document.getElementById('apiOverlayContent').style.display = collapsed ? 'none' : 'block';
+      document.getElementById('apiOverlayFooter').style.display = collapsed ? 'none' : 'block';
+      document.getElementById('apiOverlayToggle').textContent = collapsed ? '+' : '-';
+    });
+  };
+
+  const updateOverlayContent = (data) => {
+    if (!overlayEl) return;
+
+    const contentEl = document.getElementById('apiOverlayContent');
+    const footerEl = document.getElementById('apiOverlayFooter');
+
+    let html = '';
+    if (data) {
+      html += data.title ? `<div><b>Title:</b> ${data.title}</div>` : '';
+      html += data.value ? `<div><b>Value:</b> ${data.value}</div>` : '';
+      html += data.timestamp ? `<div><b>Timestamp:</b> ${data.timestamp}</div>` : '';
+    } else {
+      html = '<div>No data.</div>';
+    }
+
+    contentEl.innerHTML = html;
+    footerEl.textContent = `Last success: ${formatTime(lastSuccessTime)}`;
+  };
+
+  /***************************************************************************
+   * ---------------------------- FETCHING LOGIC ----------------------------- *
+   ***************************************************************************/
+
+  const fetchData = () => {
+    if (!enableApiOverlay) return;
+
+    fetch(apiUrl)
+      .then((res) => res.json())
+      .then((data) => {
+        lastSuccessTime = Date.now();
+        log('Data fetched successfully.');
+        updateOverlayContent(data);
+      })
+      .catch((err) => {
+        log('Fetch error: ' + err);
+        updateOverlayContent(null);
+      });
+  };
+
+  /***************************************************************************
+   * -------------------------------- INIT ---------------------------------- *
+   ***************************************************************************/
+
+  const init = () => {
+    if (!enableApiOverlay) return;
+
+    createOverlay();
+    fetchData();
+    setInterval(fetchData, fetchIntervalMs);
+  };
+
+  init();
+})();
